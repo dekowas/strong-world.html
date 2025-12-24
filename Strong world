@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Strong World</title>
+<style>
+body{margin:0;background:#111;color:white;font-family:Arial;text-align:center;}
+canvas{background:#222;display:block;margin:auto;}
+.bar-bg{width:150px;height:10px;background:#444;margin:5px auto;}
+.bar{height:10px;background:red;width:100%;}
+#controls{display:flex;justify-content:center;flex-wrap:wrap;margin-top:5px;}
+button{width:60px;height:60px;margin:2px;font-size:18px;}
+</style>
+</head>
+<body>
+<h1>Strong World</h1>
+<div class="bar-bg"><div id="playerLife" class="bar"></div></div>
+<p>Monedas: <span id="coins">0</span></p>
+<canvas id="game" width="600" height="400"></canvas>
+<div id="controls"></div>
+
+<script>
+// Detectar dispositivo automáticamente
+let device='pc';
+if(/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)){
+    device='mobile';
+}
+
+// Controles
+let keys={};
+if(device==='pc'){
+    document.addEventListener("keydown",e=>keys[e.key.toLowerCase()]=true);
+    document.addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
+}
+
+// Controles táctiles para móvil
+let touchState={};
+function createMobileControls(){
+    const panel=document.getElementById('controls');
+    ['⬅️','➡️','⬆️','⬇️','⚔️','🔥'].forEach(c=>{
+        const btn=document.createElement('button');
+        btn.textContent=c;
+        btn.onmousedown=btn.ontouchstart=()=>touchState[c]=true;
+        btn.onmouseup=btn.ontouchend=()=>touchState[c]=false;
+        panel.appendChild(btn);
+    });
+}
+if(device==='mobile') createMobileControls();
+
+// Inicialización del juego
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+let player={x:50,y:300,w:20,h:30,speed:3,vy:0,onGround:true,life:100,charge:0,special:false,dir:1};
+let enemies=[{x:400,y:300,w:20,h:30,life:50}];
+let coinsOnMap=[]; let coins=0;
+let npc={x:200,y:300,text:"Comprar arma: Q para espada (10 monedas)"};
+let roofFalling=false, roofY=-50, bossAttackCooldown=false;
+let weapons=[{name:"Espada",damage:10,cost:0},{name:"Hacha",damage:20,cost:5}];
+let currentWeapon=weapons[0];
+
+// Funciones de ataque y habilidad
+function attack(){
+    enemies.forEach(e=>{
+        if(Math.abs(player.x-e.x)<30 && Math.abs(player.y-e.y)<30){
+            e.life-=currentWeapon.damage;
+            player.charge++;
+            if(player.special) e.life-=5;
+            if(e.life<=0){coinsOnMap.push({x:e.x,y:e.y,size:8}); e.life=50;}
+        }
+    });
+}
+function special(){
+    if(player.charge>=10 && !player.special){
+        player.special=true;
+        player.charge=0;
+        setTimeout(()=>player.special=false,30000);
+    }
+}
+function bossRoofAttack(){
+    if(bossAttackCooldown) return;
+    roofFalling=true;
+    roofY=-50;
+    bossAttackCooldown=true;
+    if(navigator.vibrate) navigator.vibrate([200,100,200]);
+    setTimeout(()=>bossAttackCooldown=false,8000);
+}
+
+// Loop principal
+function loop(){
+    // Movimiento
+    if(device==='pc'){
+        if(keys['w'] && player.onGround){player.vy=-7;player.onGround=false;}
+        if(keys['a']){player.x-=player.speed;player.dir=-1;}
+        if(keys['d']){player.x+=player.speed;player.dir=1;}
+        if(keys['q']) attack();
+        if(keys['x']) special();
+    } else {
+        if(touchState['⬆️'] && player.onGround){player.vy=-7;player.onGround=false;}
+        if(touchState['⬅️']){player.x-=player.speed;player.dir=-1;}
+        if(touchState['➡️']){player.x+=player.speed;player.dir=1;}
+        if(touchState['⚔️']) attack();
+        if(touchState['🔥']) special();
+    }
+
+    // Física
+    player.vy+=0.3;
+    player.y+=player.vy;
+    if(player.y>=300){player.y=300;player.vy=0;player.onGround=true;}
+
+    // Monedas
+    coinsOnMap=coinsOnMap.filter(c=>{
+        let d=Math.hypot(player.x-c.x,player.y-c.y);
+        if(d<15){coins++;return false;}
+        return true;
+    });
+    document.getElementById("coins").textContent=coins;
+
+    // Techo derrumbándose
+    if(roofFalling){
+        roofY+=3;
+        if(roofY+30>player.y && roofY<player.y+player.h) player.life-=0.5;
+        if(roofY>400) roofFalling=false;
+    }
+    document.getElementById("playerLife").style.width=player.life+"%";
+
+    // Dibujo
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle=player.special?"orange":"cyan";
+    ctx.fillRect(player.x,player.y,player.w,player.h);
+    enemies.forEach(e=>{ctx.fillStyle="red";ctx.fillRect(e.x,e.y,e.w,e.h);});
+    ctx.fillStyle="yellow";
+    coinsOnMap.forEach(c=>{ctx.beginPath();ctx.arc(c.x+4,c.y+4,c.size,0,Math.PI*2);ctx.fill();});
+    ctx.fillStyle="green";
+    ctx.fillRect(npc.x,npc.y,20,30);
+    ctx.fillStyle="white";
+    ctx.fillText(npc.text,npc.x-50,npc.y-10);
+    if(roofFalling){ctx.fillStyle="gray";ctx.fillRect(0,roofY,600,30);}
+    
+    requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
